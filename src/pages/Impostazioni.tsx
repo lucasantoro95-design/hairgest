@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -12,6 +12,60 @@ import { check, type Update } from '@tauri-apps/plugin-updater';
 import { getVersion } from '@tauri-apps/api/app';
 
 type Tab = 'profilo' | 'fiscale' | 'obiettivi' | 'backup';
+
+type SaveState = { type: 'idle' | 'saving' | 'success' | 'error'; message?: string };
+
+/** Stato di feedback per i bottoni "Salva": conferma temporanea o errore visibile */
+function useSaveFeedback(successMessage: string) {
+  const [state, setState] = useState<SaveState>({ type: 'idle' });
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearTimer, [clearTimer]);
+
+  const run = useCallback(async (save: () => Promise<void>) => {
+    clearTimer();
+    setState({ type: 'saving' });
+    try {
+      await save();
+      setState({ type: 'success', message: successMessage });
+      timerRef.current = setTimeout(() => {
+        setState({ type: 'idle' });
+        timerRef.current = null;
+      }, 3000);
+    } catch (err) {
+      // tauri-plugin-sql rifiuta spesso con una stringa, non con un Error
+      const detail = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+      setState({ type: 'error', message: `Errore durante il salvataggio${detail ? `: ${detail}` : ''}` });
+    }
+  }, [clearTimer, successMessage]);
+
+  const fail = useCallback((message: string) => {
+    clearTimer();
+    setState({ type: 'error', message });
+  }, [clearTimer]);
+
+  return { state, saving: state.type === 'saving', run, fail };
+}
+
+function SaveFeedback({ state }: { state: SaveState }) {
+  if (state.type !== 'success' && state.type !== 'error') return null;
+  return (
+    <span className={`rounded-lg px-3 py-2 text-sm ${
+      state.type === 'success'
+        ? 'bg-green-500/10 text-green-400 border border-green-500/20'
+        : 'bg-red-500/10 text-red-400 border border-red-500/20'
+    }`}>
+      {state.message}
+    </span>
+  );
+}
 
 export function Impostazioni() {
   const [activeTab, setActiveTab] = useState<Tab>('profilo');
@@ -77,13 +131,12 @@ function ProfileTab({ business, onUpdate }: { business: { id: number; name: stri
   const [email, setEmail] = useState(business.email);
   const [openingDate, setOpeningDate] = useState(business.opening_date);
   const [purchasePrice, setPurchasePrice] = useState(business.purchase_price_cents);
+  const save = useSaveFeedback('Profilo salvato');
 
-  const handleSave = async () => {
-    await onUpdate(business.id, {
-      name, owner_name: ownerName, address, phone, email,
-      opening_date: openingDate, purchase_price_cents: purchasePrice,
-    });
-  };
+  const handleSave = () => save.run(() => onUpdate(business.id, {
+    name, owner_name: ownerName, address, phone, email,
+    opening_date: openingDate, purchase_price_cents: purchasePrice,
+  }));
 
   return (
     <div className="bg-card rounded-xl border border-border p-6 max-w-2xl">
@@ -129,8 +182,11 @@ function ProfileTab({ business, onUpdate }: { business: { id: number; name: stri
             <CurrencyInput value={purchasePrice} onChange={setPurchasePrice} />
           </div>
         </div>
-        <div className="pt-4">
-          <Button onClick={handleSave}>Salva Modifiche</Button>
+        <div className="pt-4 flex items-center gap-3">
+          <Button onClick={handleSave} disabled={save.saving}>
+            {save.saving ? 'Salvataggio...' : 'Salva Modifiche'}
+          </Button>
+          <SaveFeedback state={save.state} />
         </div>
       </div>
     </div>
@@ -161,9 +217,23 @@ function FiscaleTab({ config, onUpdate }: {
   const [inpsMinimale, setInpsMinimale] = useState(config.inps_minimale_cents);
   const [inpsScaglione2, setInpsScaglione2] = useState(config.inps_scaglione2_threshold_cents);
   const [reduction35, setReduction35] = useState(!!config.inps_reduction_35);
+  const save = useSaveFeedback('Configurazione salvata');
 
-  const handleSave = async () => {
-    await onUpdate(config.id, {
+  const handleSave = () => {
+    // Un campo numerico svuotato diventa 0: non salvare aliquote nulle nel modulo fiscale
+    const percentFields: [string, number][] = [
+      ["Coefficiente Redditivita'", coefficient],
+      ['Aliquota Imposta Sostitutiva', taxRate],
+      ['Aliquota IVS 1° scaglione', inpsRate],
+      ['Aliquota IVS 2° scaglione', inpsRate2],
+    ];
+    const invalid = percentFields.find(([, v]) => !Number.isFinite(v) || v < 1 || v > 100);
+    if (invalid) {
+      save.fail(`${invalid[0]}: inserisci un valore tra 1 e 100`);
+      return;
+    }
+
+    return save.run(() => onUpdate(config.id, {
       tax_rate: taxRate,
       inps_rate: inpsRate,
       inps_rate_2: inpsRate2,
@@ -172,7 +242,7 @@ function FiscaleTab({ config, onUpdate }: {
       inps_minimale_cents: inpsMinimale,
       inps_scaglione2_threshold_cents: inpsScaglione2,
       inps_reduction_35: reduction35 ? 1 : 0,
-    });
+    }));
   };
 
   return (
@@ -265,8 +335,11 @@ function FiscaleTab({ config, onUpdate }: {
           </div>
         </div>
 
-        <div className="pt-4 border-t border-border">
-          <Button onClick={handleSave}>Salva Configurazione</Button>
+        <div className="pt-4 border-t border-border flex items-center gap-3">
+          <Button onClick={handleSave} disabled={save.saving}>
+            {save.saving ? 'Salvataggio...' : 'Salva Configurazione'}
+          </Button>
+          <SaveFeedback state={save.state} />
         </div>
       </div>
     </div>
@@ -278,9 +351,9 @@ function ObiettiviTab({ business, onUpdate }: { business: { id: number; annual_t
 
   const monthlyTarget = Math.round(annualTarget / 12);
 
-  const handleSave = async () => {
-    await onUpdate(business.id, { annual_target_cents: annualTarget });
-  };
+  const save = useSaveFeedback('Obiettivi salvati');
+
+  const handleSave = () => save.run(() => onUpdate(business.id, { annual_target_cents: annualTarget }));
 
   return (
     <div className="bg-card rounded-xl border border-border p-6 max-w-2xl">
@@ -310,8 +383,11 @@ function ObiettiviTab({ business, onUpdate }: { business: { id: number; annual_t
             ))}
           </div>
         </div>
-        <div className="pt-4">
-          <Button onClick={handleSave}>Salva Obiettivi</Button>
+        <div className="pt-4 flex items-center gap-3">
+          <Button onClick={handleSave} disabled={save.saving}>
+            {save.saving ? 'Salvataggio...' : 'Salva Obiettivi'}
+          </Button>
+          <SaveFeedback state={save.state} />
         </div>
       </div>
     </div>

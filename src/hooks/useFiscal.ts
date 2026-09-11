@@ -50,6 +50,11 @@ export function useFiscal(businessId: number): UseFiscalReturn {
     if (data.tax_rate !== undefined) { fields.push('tax_rate = ?'); values.push(data.tax_rate); }
     if (data.inps_rate !== undefined) { fields.push('inps_rate = ?'); values.push(data.inps_rate); }
     if (data.revenue_cap_cents !== undefined) { fields.push('revenue_cap_cents = ?'); values.push(data.revenue_cap_cents); }
+    if (data.inps_fixed_annual_cents !== undefined) { fields.push('inps_fixed_annual_cents = ?'); values.push(data.inps_fixed_annual_cents); }
+    if (data.inps_minimale_cents !== undefined) { fields.push('inps_minimale_cents = ?'); values.push(data.inps_minimale_cents); }
+    if (data.inps_scaglione2_threshold_cents !== undefined) { fields.push('inps_scaglione2_threshold_cents = ?'); values.push(data.inps_scaglione2_threshold_cents); }
+    if (data.inps_rate_2 !== undefined) { fields.push('inps_rate_2 = ?'); values.push(data.inps_rate_2); }
+    if (data.inps_reduction_35 !== undefined) { fields.push('inps_reduction_35 = ?'); values.push(data.inps_reduction_35); }
 
     if (fields.length === 0) return;
 

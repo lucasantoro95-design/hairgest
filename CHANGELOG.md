@@ -4,6 +4,28 @@ Tutte le modifiche significative a HairGest sono documentate in questo file.
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/),
 versioning semantico [SemVer](https://semver.org/lang/it/).
 
+## [1.0.8] - 2026-09-11
+
+### Corretto
+- **Salvataggio Configurazione Fiscale**: il tasto "Salva Configurazione" in
+  Impostazioni ignorava i parametri INPS introdotti in v1.0.5
+  (`inps_fixed_annual_cents`, `inps_minimale_cents`,
+  `inps_scaglione2_threshold_cents`, `inps_rate_2`, `inps_reduction_35`):
+  la whitelist dei campi in `useFiscal.updateConfig` non era stata aggiornata.
+  Coefficiente, aliquota imposta e aliquota INPS 1° scaglione erano invece
+  salvati correttamente. Chi aveva modificato i parametri INPS deve reinserirli.
+
+### Aggiunto
+- Feedback visibile sui tasti Salva di Profilo, Configurazione Fiscale e
+  Obiettivi ("Salvato" / messaggio di errore, bottone disabilitato durante
+  il salvataggio).
+- Validazione in Configurazione Fiscale: coefficiente e aliquote devono essere
+  tra 1 e 100 (un campo svuotato non viene piu' salvato come 0).
+- Step nel modal "Cosa c'è di nuovo" che invita a ricontrollare i parametri INPS.
+
+### Note
+- Nessuna modifica allo schema DB e nessuna nuova migration.
+
 ## [1.0.7] - 2026-05-03
 
 ### Modificato

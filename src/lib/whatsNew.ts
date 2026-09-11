@@ -6,6 +6,8 @@ import {
   Receipt,
   Settings as SettingsIcon,
   Filter,
+  AlertTriangle,
+  ShieldCheck,
 } from 'lucide-react';
 
 export interface WhatsNewStep {
@@ -29,6 +31,36 @@ export interface WhatsNewContent {
  * (vedi WhatsNew.tsx) la prima volta che l'utente avvia dopo l'aggiornamento.
  */
 export const WHATS_NEW: Record<string, WhatsNewContent> = {
+  '1.0.8': {
+    version: '1.0.8',
+    steps: [
+      {
+        icon: AlertTriangle,
+        accent: 'amber',
+        title: 'Importante: ricontrolla la Configurazione Fiscale',
+        description:
+          "Nelle versioni precedenti il tasto Salva della Configurazione Fiscale non registrava alcuni parametri INPS. Se li avevi modificati, l'app sta ancora usando i valori predefiniti 2026: reinseriscili adesso, bastano pochi secondi.",
+        bullets: [
+          'Vai in Impostazioni > Configurazione Fiscale',
+          "Ricontrolla: contributo fisso annuo, reddito minimale, soglia e aliquota del 2° scaglione, riduzione 35%",
+          'Premi "Salva Configurazione" e attendi il messaggio verde "Configurazione salvata"',
+          "Coefficiente di redditivita', aliquota imposta sostitutiva e aliquota INPS 1° scaglione erano gia' salvati correttamente",
+        ],
+      },
+      {
+        icon: ShieldCheck,
+        accent: 'green',
+        title: 'I tuoi dati sono al sicuro',
+        description:
+          "Incassi, spese, pagamenti F24 e impostazioni del profilo restano esattamente come prima. All'avvio della nuova versione l'app crea automaticamente una copia di sicurezza dell'archivio.",
+        bullets: [
+          'Nessun dato storico modificato o cancellato',
+          "Ogni tasto Salva in Impostazioni ora ti conferma il salvataggio, o ti avvisa se qualcosa non va",
+          "Se svuoti per errore un'aliquota, l'app te lo segnala invece di salvare 0",
+        ],
+      },
+    ],
+  },
   '1.0.7': {
     version: '1.0.7',
     steps: [
