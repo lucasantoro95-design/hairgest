@@ -131,6 +131,17 @@ tasse_dovute_totali = imposta_sostitutiva + inps_fisso + inps_variabile
 Importante: usa `fatturato_fiscale` (esclude PREVENTIVI) e
 `spese_operative` (esclude Affitto + Finanziamenti).
 
+**Da v1.0.9, solo nella pagina Fiscale** l'utile mostrato sottrae anche gli
+F24 dipendente pagati nell'anno (vedi sezione "Dipendenti"):
+
+```
+utile_netto_fiscale_page = fiscal.net_profit_cents - f24_dipendente_pagati_anno
+```
+
+`calculateFiscalSummary().net_profit_cents` resta invariato. **Divergenza nota**:
+la Dashboard usa ancora `net_profit_cents` senza sottrarre gli F24 dipendente.
+Con zero F24 registrati i due valori coincidono.
+
 ### Saldo residuo
 
 Per ogni voce (imposta, INPS fisso, INPS variabile):
@@ -139,13 +150,120 @@ saldo = dovuto_anno - pagato_anno
 ```
 Se saldo > 0 → ancora da pagare. Se saldo <= 0 → coperto/pagato in eccesso.
 
+## Dipendenti (v1.0.9+)
+
+Caso d'uso: cliente con una dipendente (CCNL Acconciatura ed Estetica,
+"Aiuto parrucchiera", part-time 20h/settimana). L'app traccia il contratto e
+gli F24 versati per la dipendente nella pagina Fiscale (sezione "Dipendente").
+
+### Non deducibilita' nel forfettario
+
+Nel regime forfettario il reddito e' determinato **forfettariamente**
+(fatturato × coefficiente): i costi, incluso il personale, **non sono
+deducibili**. Quindi stipendi e F24 dipendente **non modificano**
+imponibile, INPS artigiani del titolare ne' imposta sostitutiva.
+`calculateFiscalSummary()` non e' stata toccata.
+
+### F24 dipendente = uscita di cassa
+
+Gli F24 (contributi INPS dipendente, ritenute IRPEF cod. 1001,
+addizionali, INAIL, altro) sono un'uscita di cassa reale e vengono sottratti
+dall'**utile netto stimato** della pagina Fiscale in base alla
+**data di pagamento** (principio di cassa):
+
+```
+f24_dipendente_pagati_anno = Σ amount_cents degli F24 con payment_date nell'anno corrente
+utile_netto (pagina Fiscale) = fiscal.net_profit_cents - f24_dipendente_pagati_anno
+```
+
+### Nessun doppio conteggio con lo stipendio
+
+- Lo **stipendio netto** pagato alla dipendente resta in **Spese,
+  categoria `Stipendio`** (e quindi nelle spese operative).
+- L'**F24** contiene contributi e ritenute: sono soldi **distinti** dal netto
+  in busta. Non va registrato anche in Spese.
+
+### Copertura mensile (competenza)
+
+Ogni F24 ha un mese/anno di **competenza** (il mese di retribuzione a cui si
+riferisce). Scadenza = **16 del mese successivo** (dicembre → 16 gennaio
+dell'anno dopo). Semplificazione: non si sposta la scadenza se cade nel
+weekend/festivo.
+
+Stato per ogni mese dell'anno (`employeeMonthStatus`):
+- `not_employed`: fuori da [data assunzione, data fine]
+- `covered`: esiste un F24 con quella competenza per il dipendente
+- `missing`: in forza, nessun F24, scadenza gia' passata
+- `pending`: in forza, nessun F24, scadenza non ancora passata
+
+### Limite 20.000 EUR (L. 190/2014, art. 1 c. 54 lett. b)
+
+Requisito di accesso/permanenza al forfettario: spese per lavoro dipendente
+e collaboratori non superiori a 20.000 EUR lordi annui.
+
+```
+costo_lordo_stimato = Σ round(lordo_mensile × mensilita × mesi_lavorati_anno / 12)
+```
+
+- `mesi_lavorati_anno`: mesi di calendario dell'anno che si sovrappongono al
+  rapporto (mese parziale = 1).
+- Limite configurabile in Impostazioni > Fiscale > Dipendenti
+  (`fiscal_config.employee_cost_limit_cents`, default
+  `FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS = 2000000`).
+- UI: < 80% normale, ≥ 80% avviso ambra, > 100% avviso rosso.
+- Stima indicativa: il **perimetro esatto** (TFR, contributi a carico
+  datore, ecc.) va confermato con il commercialista.
+
+### Tabelle
+
+```sql
+CREATE TABLE employees (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  ccnl TEXT NOT NULL DEFAULT 'Acconciatura ed Estetica',
+  qualifica TEXT NOT NULL DEFAULT 'Aiuto parrucchiera',
+  livello TEXT NOT NULL DEFAULT '',
+  weekly_hours REAL NOT NULL DEFAULT 20,
+  hire_date TEXT NOT NULL,            -- YYYY-MM-DD
+  end_date TEXT,                      -- YYYY-MM-DD o NULL
+  monthly_gross_cents INTEGER NOT NULL DEFAULT 0,
+  mensilita INTEGER NOT NULL DEFAULT 14,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE employee_f24_payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_id INTEGER NOT NULL,
+  employee_id INTEGER NOT NULL,        -- FK employees(id)
+  payment_date TEXT NOT NULL,          -- YYYY-MM-DD (cassa)
+  competence_year INTEGER NOT NULL,
+  competence_month INTEGER NOT NULL,   -- 1-12
+  amount_cents INTEGER NOT NULL DEFAULT 0,
+  inps_cents INTEGER, irpef_cents INTEGER, addizionali_cents INTEGER,
+  inail_cents INTEGER, altro_cents INTEGER, -- tutti NULL = nessuna ripartizione
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+```
+
+- Se la ripartizione per voce e' compilata, la somma delle voci deve essere
+  **esattamente** uguale a `amount_cents` (validazione nel form).
+- Un dipendente con F24 registrati **non puo' essere eliminato** (nessuna
+  cancellazione a cascata): eliminare prima gli F24 o impostare la data fine.
+- Migration v1.0.9: `CREATE TABLE/INDEX IF NOT EXISTS` (eseguita sempre,
+  prima dell'early-return) + `ALTER TABLE fiscal_config ADD COLUMN
+  employee_cost_limit_cents` protetto da `columnExists()`.
+
 ## Implementazione
 
 ### File chiave
 
 | File | Responsabilita' |
 |---|---|
-| `src/lib/constants.ts` | `INPS_ARTIGIANI_2026`, `FISCAL_EXCLUDED_CHANNELS`, `OPERATING_EXCLUDED_EXPENSE_CATEGORIES`, `INPS_FISSO_DEADLINES_2026` |
+| `src/lib/constants.ts` | `INPS_ARTIGIANI_2026`, `FISCAL_EXCLUDED_CHANNELS`, `OPERATING_EXCLUDED_EXPENSE_CATEGORIES`, `INPS_FISSO_DEADLINES_2026`, `FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS` |
 | `src/lib/calculations.ts` | `calculateFiscalSummary()` con formula corretta a scaglioni e deducibilita' |
 | `src/lib/database.ts` | Schema `fiscal_config` (campi INPS) + `tax_payments`, migration idempotenti |
 | `src/lib/types.ts` | `FiscalConfig`, `TaxPayment`, `FiscalSummary` |
@@ -154,7 +272,11 @@ Se saldo > 0 → ancora da pagare. Se saldo <= 0 → coperto/pagato in eccesso.
 | `src/hooks/useRevenues.ts` | espone `fiscalRevenueCents` (esclude PREVENTIVI) |
 | `src/hooks/useExpenses.ts` | espone `operatingExpensesCents` (esclude Affitto/Finanziamenti) |
 | `src/pages/Fiscale.tsx` | UI riepilogo + form pagamenti |
-| `src/pages/Impostazioni.tsx` | tab "Fiscale" con tutti i parametri INPS configurabili |
+| `src/pages/Impostazioni.tsx` | tab "Fiscale" con tutti i parametri INPS configurabili + limite spese dipendenti |
+| `src/hooks/useEmployees.ts` | CRUD `employees` + `employee_f24_payments` (blocca eliminazione dipendente con F24) |
+| `src/lib/calculations.ts` (dipendenti) | `monthsWorkedInYear`, `estimatedAnnualGrossCostCents`, `f24DeadlineFor`, `employeeMonthStatus`, `sumF24ByVoice` |
+| `src/components/fiscal/EmployeeSection.tsx` | Sezione "Dipendente": contratto, limite 20k, griglia mesi, tabella F24 |
+| `src/components/forms/EmployeeForm.tsx`, `F24Form.tsx` | Form contratto e F24 (validazione ripartizione) |
 
 ### Tabella `tax_payments`
 

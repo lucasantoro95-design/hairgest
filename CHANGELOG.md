@@ -4,6 +4,33 @@ Tutte le modifiche significative a HairGest sono documentate in questo file.
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/),
 versioning semantico [SemVer](https://semver.org/lang/it/).
 
+## [1.0.9] - 2026-10-16
+
+### Aggiunto
+- **Sezione Dipendente nella pagina Fiscale**: contratto (CCNL, qualifica,
+  livello, ore settimanali, assunzione/fine, lordo mensile, mensilita') e
+  registro degli F24 versati per la dipendente, con ripartizione facoltativa
+  per voce (INPS, IRPEF, addizionali, INAIL, altro) validata contro il totale.
+- Griglia mesi di competenza con evidenza degli F24 mancanti (scadenza il 16
+  del mese successivo).
+- KPI "F24 dipendente"; l'utile netto stimato in Fiscale sottrae gli F24
+  pagati nell'anno (principio di cassa) come voce separata.
+- Indicatore limite forfettario spese lavoro dipendente (L. 190/2014,
+  art. 1 c. 54 lett. b), soglia configurabile in Impostazioni (default
+  20.000 EUR).
+
+### Corretto
+- Inizializzazione DB eseguita una sola volta anche con il doppio mount di
+  React StrictMode (in dev causava "duplicate column name").
+
+### Note
+- Nuove tabelle `employees` ed `employee_f24_payments` (CREATE IF NOT EXISTS)
+  e nuova colonna `fiscal_config.employee_cost_limit_cents` (ALTER idempotente).
+  Nessun dato esistente modificato o cancellato.
+- Imponibile, INPS artigiani e imposta sostitutiva invariati (i costi del
+  personale non sono deducibili nel forfettario). La Dashboard mostra ancora
+  l'utile netto senza F24.
+
 ## [1.0.8] - 2026-09-11
 
 ### Corretto

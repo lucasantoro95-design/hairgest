@@ -79,5 +79,12 @@ export const INPS_FISSO_DEADLINES_2026: { date: string; label: string }[] = [
   { date: '2027-02-16', label: '4ª rata - 16 febbraio 2027' },
 ];
 
+/**
+ * Limite spese per lavoro dipendente/collaboratori nel regime forfettario.
+ * L. 190/2014, art. 1 c. 54 lett. b): 20.000 EUR lordi annui.
+ * Valore di default di fiscal_config.employee_cost_limit_cents (editabile in Impostazioni).
+ */
+export const FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS = 2000000; // 20.000 EUR
+
 export const APP_NAME = 'HairGest';
 export const DB_NAME = 'sqlite:hairgest.db';

@@ -1,5 +1,5 @@
 import { getDb } from './database';
-import { DEFAULT_CATEGORIES, DEFAULT_CHANNELS, FORFETTARIO, INPS_ARTIGIANI_2026 } from './constants';
+import { DEFAULT_CATEGORIES, DEFAULT_CHANNELS, FORFETTARIO, FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS, INPS_ARTIGIANI_2026 } from './constants';
 import { euroToCents } from './utils';
 
 /**
@@ -45,8 +45,9 @@ export async function seedDatabase(): Promise<void> {
   await db.execute(
     `INSERT INTO fiscal_config (
       business_id, regime, profitability_coefficient, tax_rate, inps_rate, revenue_cap_cents,
-      inps_fixed_annual_cents, inps_minimale_cents, inps_scaglione2_threshold_cents, inps_rate_2, inps_reduction_35
-    ) VALUES (1, 'forfettario', ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+      inps_fixed_annual_cents, inps_minimale_cents, inps_scaglione2_threshold_cents, inps_rate_2, inps_reduction_35,
+      employee_cost_limit_cents
+    ) VALUES (1, 'forfettario', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
     [
       FORFETTARIO.PROFITABILITY_COEFFICIENT,
       FORFETTARIO.TAX_RATE_NEW,
@@ -56,6 +57,7 @@ export async function seedDatabase(): Promise<void> {
       INPS_ARTIGIANI_2026.MINIMALE_CENTS,
       INPS_ARTIGIANI_2026.SCAGLIONE2_THRESHOLD_CENTS,
       INPS_ARTIGIANI_2026.RATE_2,
+      FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS,
     ]
   );
 }

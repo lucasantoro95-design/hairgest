@@ -6,7 +6,7 @@ import { CurrencyInput } from '@/components/shared/CurrencyInput';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useBusinesses } from '@/hooks/useBusinesses';
 import { useFiscal } from '@/hooks/useFiscal';
-import { CURRENT_YEAR, MONTHS_IT } from '@/lib/constants';
+import { CURRENT_YEAR, MONTHS_IT, FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS } from '@/lib/constants';
 import { exportBackup, importBackup, exportExcel } from '@/lib/backup';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { getVersion } from '@tauri-apps/api/app';
@@ -206,6 +206,7 @@ function FiscaleTab({ config, onUpdate }: {
     inps_scaglione2_threshold_cents: number;
     inps_rate_2: number;
     inps_reduction_35: number;
+    employee_cost_limit_cents?: number;
   };
   onUpdate: (id: number, data: Record<string, unknown>) => Promise<void>;
 }) {
@@ -217,6 +218,7 @@ function FiscaleTab({ config, onUpdate }: {
   const [inpsMinimale, setInpsMinimale] = useState(config.inps_minimale_cents);
   const [inpsScaglione2, setInpsScaglione2] = useState(config.inps_scaglione2_threshold_cents);
   const [reduction35, setReduction35] = useState(!!config.inps_reduction_35);
+  const [employeeCostLimit, setEmployeeCostLimit] = useState(config.employee_cost_limit_cents ?? FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS);
   const save = useSaveFeedback('Configurazione salvata');
 
   const handleSave = () => {
@@ -242,6 +244,7 @@ function FiscaleTab({ config, onUpdate }: {
       inps_minimale_cents: inpsMinimale,
       inps_scaglione2_threshold_cents: inpsScaglione2,
       inps_reduction_35: reduction35 ? 1 : 0,
+      employee_cost_limit_cents: employeeCostLimit,
     }));
   };
 
@@ -332,6 +335,20 @@ function FiscaleTab({ config, onUpdate }: {
                 </p>
               </div>
             </label>
+          </div>
+        </div>
+
+        {/* Sezione Dipendenti */}
+        <div className="space-y-4 border-t border-border pt-6">
+          <h4 className="text-sm font-semibold text-foreground">Dipendenti</h4>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>Limite spese lavoro dipendente</Label>
+              <CurrencyInput value={employeeCostLimit} onChange={setEmployeeCostLimit} />
+              <p className="text-xs text-muted-foreground">
+                Default 20.000 €. Perimetro esatto da confermare con il commercialista.
+              </p>
+            </div>
           </div>
         </div>
 

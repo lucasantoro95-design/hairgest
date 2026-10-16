@@ -4,6 +4,7 @@ import {
   DEFAULT_CATEGORIES,
   DEFAULT_CHANNELS,
   FORFETTARIO,
+  FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS,
   INPS_ARTIGIANI_2026,
   PREVENTIVI_CHANNEL,
 } from './constants';
@@ -22,6 +23,58 @@ export async function getDb(): Promise<Database> {
 /** Reset the module-level db singleton (call after db.close()) */
 export function resetDb(): void {
   db = null;
+}
+
+/**
+ * Tabelle dipendenti + F24 dipendente (v1.0.9+).
+ * Solo CREATE ... IF NOT EXISTS: idempotente, sicuro da eseguire ad ogni avvio.
+ * Chiamata sia da initSchema() sia da runMigrations().
+ */
+async function createEmployeeTables(d: Database): Promise<void> {
+  await d.execute(`
+    CREATE TABLE IF NOT EXISTS employees (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      business_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      ccnl TEXT NOT NULL DEFAULT 'Acconciatura ed Estetica',
+      qualifica TEXT NOT NULL DEFAULT 'Aiuto parrucchiera',
+      livello TEXT NOT NULL DEFAULT '',
+      weekly_hours REAL NOT NULL DEFAULT 20,
+      hire_date TEXT NOT NULL,
+      end_date TEXT,
+      monthly_gross_cents INTEGER NOT NULL DEFAULT 0,
+      mensilita INTEGER NOT NULL DEFAULT 14,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (business_id) REFERENCES businesses(id)
+    );
+  `);
+
+  await d.execute(`
+    CREATE TABLE IF NOT EXISTS employee_f24_payments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      business_id INTEGER NOT NULL,
+      employee_id INTEGER NOT NULL,
+      payment_date TEXT NOT NULL,
+      competence_year INTEGER NOT NULL,
+      competence_month INTEGER NOT NULL,
+      amount_cents INTEGER NOT NULL DEFAULT 0,
+      inps_cents INTEGER,
+      irpef_cents INTEGER,
+      addizionali_cents INTEGER,
+      inail_cents INTEGER,
+      altro_cents INTEGER,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (business_id) REFERENCES businesses(id),
+      FOREIGN KEY (employee_id) REFERENCES employees(id)
+    );
+  `);
+
+  await d.execute('CREATE INDEX IF NOT EXISTS idx_employees_business ON employees(business_id);');
+  await d.execute('CREATE INDEX IF NOT EXISTS idx_employee_f24_business_date ON employee_f24_payments(business_id, payment_date);');
+  await d.execute('CREATE INDEX IF NOT EXISTS idx_employee_f24_competence ON employee_f24_payments(employee_id, competence_year, competence_month);');
 }
 
 export async function initSchema(): Promise<void> {
@@ -123,6 +176,7 @@ export async function initSchema(): Promise<void> {
       inps_scaglione2_threshold_cents INTEGER NOT NULL DEFAULT 5622400,
       inps_rate_2 INTEGER NOT NULL DEFAULT 25,
       inps_reduction_35 INTEGER NOT NULL DEFAULT 0,
+      employee_cost_limit_cents INTEGER NOT NULL DEFAULT ${FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS},
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (business_id) REFERENCES businesses(id)
     );
@@ -150,6 +204,9 @@ export async function initSchema(): Promise<void> {
   await d.execute('CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category_id);');
   await d.execute('CREATE INDEX IF NOT EXISTS idx_monthly_targets_lookup ON monthly_targets(business_id, year);');
   await d.execute('CREATE INDEX IF NOT EXISTS idx_tax_payments_business_year ON tax_payments(business_id, year);');
+
+  // Dipendenti + F24 dipendente (v1.0.9+)
+  await createEmployeeTables(d);
 }
 
 export async function isDbSeeded(): Promise<boolean> {
@@ -174,6 +231,11 @@ async function columnExists(d: Database, table: string, column: string): Promise
 export async function runMigrations(): Promise<void> {
   const d = await getDb();
 
+  // === MIGRAZIONE v1.0.9 ===
+  // Tabelle employees + employee_f24_payments (solo CREATE IF NOT EXISTS, nessun dato toccato).
+  // Eseguita PRIMA dell'early-return cosi' gira sempre, anche senza business.
+  await createEmployeeTables(d);
+
   const businesses = await d.select<{ id: number }[]>('SELECT id FROM businesses ORDER BY id ASC');
   if (businesses.length === 0) return;
 
@@ -185,6 +247,8 @@ export async function runMigrations(): Promise<void> {
     { name: 'inps_scaglione2_threshold_cents', sql: `ALTER TABLE fiscal_config ADD COLUMN inps_scaglione2_threshold_cents INTEGER NOT NULL DEFAULT ${INPS_ARTIGIANI_2026.SCAGLIONE2_THRESHOLD_CENTS}` },
     { name: 'inps_rate_2', sql: `ALTER TABLE fiscal_config ADD COLUMN inps_rate_2 INTEGER NOT NULL DEFAULT ${INPS_ARTIGIANI_2026.RATE_2}` },
     { name: 'inps_reduction_35', sql: `ALTER TABLE fiscal_config ADD COLUMN inps_reduction_35 INTEGER NOT NULL DEFAULT 0` },
+    // v1.0.9: limite spese lavoro dipendente (L. 190/2014 art. 1 c. 54 lett. b)
+    { name: 'employee_cost_limit_cents', sql: `ALTER TABLE fiscal_config ADD COLUMN employee_cost_limit_cents INTEGER NOT NULL DEFAULT ${FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS}` },
   ];
 
   for (const col of fiscalNewColumns) {
@@ -262,8 +326,9 @@ export async function runMigrations(): Promise<void> {
       await d.execute(
         `INSERT INTO fiscal_config (
           business_id, regime, profitability_coefficient, tax_rate, inps_rate, revenue_cap_cents,
-          inps_fixed_annual_cents, inps_minimale_cents, inps_scaglione2_threshold_cents, inps_rate_2, inps_reduction_35
-        ) VALUES (?, 'forfettario', ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+          inps_fixed_annual_cents, inps_minimale_cents, inps_scaglione2_threshold_cents, inps_rate_2, inps_reduction_35,
+          employee_cost_limit_cents
+        ) VALUES (?, 'forfettario', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
         [
           b.id,
           FORFETTARIO.PROFITABILITY_COEFFICIENT,
@@ -274,6 +339,7 @@ export async function runMigrations(): Promise<void> {
           INPS_ARTIGIANI_2026.MINIMALE_CENTS,
           INPS_ARTIGIANI_2026.SCAGLIONE2_THRESHOLD_CENTS,
           INPS_ARTIGIANI_2026.RATE_2,
+          FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS,
         ]
       );
     }

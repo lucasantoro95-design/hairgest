@@ -1,4 +1,5 @@
 import type { FiscalConfig, FiscalSummary, ProjectionData, MonthlyData } from './types';
+import type { Employee, EmployeeF24Payment } from './types';
 
 /**
  * Calcolo INPS gestione artigiani in regime forfettario, anno 2026.
@@ -187,4 +188,124 @@ export function calculateMargin(revenueCents: number, expensesCents: number): nu
 export function calculateMoMChange(currentCents: number, previousCents: number): number {
   if (previousCents === 0) return currentCents > 0 ? 100 : 0;
   return ((currentCents - previousCents) / previousCents) * 100;
+}
+
+// =====================================================================
+// DIPENDENTI (v1.0.9+) — funzioni pure, NON influenzano calculateFiscalSummary
+// (nel forfettario il costo del personale non e' deducibile: imponibile,
+// INPS artigiani e imposta sostitutiva restano invariati).
+// =====================================================================
+
+/** Indice mese assoluto (anno*12 + mese0) da una data YYYY-MM-DD */
+function monthIndexFromDate(dateStr: string): number {
+  const [y, m] = dateStr.split('-').map(Number);
+  return y * 12 + (m - 1);
+}
+
+/** True se il dipendente e' in forza (anche parzialmente) nel mese indicato (1-12) */
+export function isEmployedInMonth(employee: Pick<Employee, 'hire_date' | 'end_date'>, year: number, month: number): boolean {
+  if (!employee.hire_date) return false;
+  const idx = year * 12 + (month - 1);
+  const start = monthIndexFromDate(employee.hire_date);
+  const end = employee.end_date ? monthIndexFromDate(employee.end_date) : Number.POSITIVE_INFINITY;
+  return idx >= start && idx <= end;
+}
+
+/**
+ * Numero di mesi di calendario di `year` che si sovrappongono a
+ * [hire_date, end_date ?? +inf]. Un mese parziale conta come 1.
+ */
+export function monthsWorkedInYear(employee: Pick<Employee, 'hire_date' | 'end_date'>, year: number): number {
+  let count = 0;
+  for (let m = 1; m <= 12; m++) {
+    if (isEmployedInMonth(employee, year, m)) count++;
+  }
+  return count;
+}
+
+/**
+ * Costo lordo annuo stimato per il limite forfettario (20.000 EUR):
+ *   round(lordo_mensile × mensilita × mesi_lavorati / 12)
+ */
+export function estimatedAnnualGrossCostCents(
+  employee: Pick<Employee, 'hire_date' | 'end_date' | 'monthly_gross_cents' | 'mensilita'>,
+  year: number
+): number {
+  const months = monthsWorkedInYear(employee, year);
+  return Math.round((employee.monthly_gross_cents * employee.mensilita * months) / 12);
+}
+
+/**
+ * Scadenza F24 per le ritenute/contributi del mese di competenza:
+ * il 16 del mese successivo (dicembre → 16 gennaio dell'anno dopo).
+ * NB: volutamente semplice, NON sposta la scadenza se cade di sabato/domenica/festivo.
+ */
+export function f24DeadlineFor(competenceYear: number, competenceMonth: number): Date {
+  // new Date(y, m, 16) con m = mese 1-based → mese successivo (0-based), con rollover automatico a gennaio
+  return new Date(competenceYear, competenceMonth, 16);
+}
+
+export type EmployeeMonthStatus = 'not_employed' | 'covered' | 'missing' | 'pending';
+
+/**
+ * Stato copertura F24 per ogni mese 1..12 di `year` per un dipendente.
+ * - not_employed: fuori dal periodo di assunzione
+ * - covered: esiste un F24 con quella competenza (anno/mese) per il dipendente
+ * - missing: in forza, nessun F24, scadenza gia' passata
+ * - pending: in forza, nessun F24, scadenza non ancora passata
+ */
+export function employeeMonthStatus(
+  employee: Employee,
+  payments: EmployeeF24Payment[],
+  year: number,
+  today: Date
+): { month: number; status: EmployeeMonthStatus; deadline: Date }[] {
+  const covered = new Set<number>();
+  for (const p of payments) {
+    if (p.employee_id === employee.id && p.competence_year === year) covered.add(p.competence_month);
+  }
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const result: { month: number; status: EmployeeMonthStatus; deadline: Date }[] = [];
+  for (let m = 1; m <= 12; m++) {
+    const deadline = f24DeadlineFor(year, m);
+    let status: EmployeeMonthStatus;
+    if (!isEmployedInMonth(employee, year, m)) status = 'not_employed';
+    else if (covered.has(m)) status = 'covered';
+    else if (deadline.getTime() < todayStart.getTime()) status = 'missing';
+    else status = 'pending';
+    result.push({ month: m, status, deadline });
+  }
+  return result;
+}
+
+export interface F24VoiceTotals {
+  total: number;
+  inps: number;
+  irpef: number;
+  addizionali: number;
+  inail: number;
+  altro: number;
+  /** Somma degli importi degli F24 registrati senza ripartizione per voce */
+  unallocated: number;
+}
+
+/** Totali F24 per voce. Gli F24 senza ripartizione (tutti NULL) finiscono in `unallocated`. */
+export function sumF24ByVoice(payments: EmployeeF24Payment[]): F24VoiceTotals {
+  const acc: F24VoiceTotals = { total: 0, inps: 0, irpef: 0, addizionali: 0, inail: 0, altro: 0, unallocated: 0 };
+  for (const p of payments) {
+    acc.total += p.amount_cents;
+    const hasBreakdown =
+      p.inps_cents != null || p.irpef_cents != null || p.addizionali_cents != null ||
+      p.inail_cents != null || p.altro_cents != null;
+    if (!hasBreakdown) {
+      acc.unallocated += p.amount_cents;
+      continue;
+    }
+    acc.inps += p.inps_cents ?? 0;
+    acc.irpef += p.irpef_cents ?? 0;
+    acc.addizionali += p.addizionali_cents ?? 0;
+    acc.inail += p.inail_cents ?? 0;
+    acc.altro += p.altro_cents ?? 0;
+  }
+  return acc;
 }

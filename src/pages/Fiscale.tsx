@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calculator, AlertTriangle, PiggyBank, FileText, Plus, Pencil, Trash2, CalendarClock } from 'lucide-react';
+import { Calculator, AlertTriangle, PiggyBank, FileText, Plus, Pencil, Trash2, CalendarClock, Users } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
 import { KpiCard } from '@/components/shared/KpiCard';
 import { Button } from '@/components/ui/button';
@@ -7,14 +7,16 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { DataTable, type Column } from '@/components/shared/DataTable';
 import { TaxPaymentForm } from '@/components/forms/TaxPaymentForm';
+import { EmployeeSection } from '@/components/fiscal/EmployeeSection';
 import { useRevenues } from '@/hooks/useRevenues';
 import { useExpenses } from '@/hooks/useExpenses';
 import { useBusinesses } from '@/hooks/useBusinesses';
 import { useFiscal } from '@/hooks/useFiscal';
 import { useTaxPayments } from '@/hooks/useTaxPayments';
+import { useEmployees } from '@/hooks/useEmployees';
 import { formatCurrency, formatDateIT } from '@/lib/utils';
 import { calculateFiscalSummary } from '@/lib/calculations';
-import { CURRENT_YEAR, INPS_FISSO_DEADLINES_2026 } from '@/lib/constants';
+import { CURRENT_YEAR, INPS_FISSO_DEADLINES_2026, FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS } from '@/lib/constants';
 import type { TaxPayment, TaxPaymentType } from '@/lib/types';
 
 const TYPE_LABELS: Record<TaxPaymentType, string> = {
@@ -38,6 +40,9 @@ export function Fiscale() {
   const { operatingExpensesCents, excludedExpensesCents } = useExpenses(businessId, CURRENT_YEAR);
   const { config } = useFiscal(businessId);
   const { payments, addPayment, updatePayment, deletePayment, paidByType } = useTaxPayments(businessId, CURRENT_YEAR);
+  const {
+    employees, f24Payments, addEmployee, updateEmployee, deleteEmployee, addF24, updateF24, deleteF24,
+  } = useEmployees(businessId);
 
   const [showForm, setShowForm] = useState(false);
   const [editItem, setEditItem] = useState<TaxPayment | null>(null);
@@ -47,6 +52,19 @@ export function Fiscale() {
     if (!config) return null;
     return calculateFiscalSummary(fiscalRevenueCents, operatingExpensesCents, config, paidByType);
   }, [fiscalRevenueCents, operatingExpensesCents, config, paidByType]);
+
+  // F24 dipendente pagati nell'anno corrente (principio di cassa: per data di pagamento)
+  const f24PaidThisYear = useMemo(
+    () => f24Payments
+      .filter((p) => p.payment_date.startsWith(`${CURRENT_YEAR}-`))
+      .reduce((s, p) => s + p.amount_cents, 0),
+    [f24Payments]
+  );
+  const f24PaidCountThisYear = useMemo(
+    () => f24Payments.filter((p) => p.payment_date.startsWith(`${CURRENT_YEAR}-`)).length,
+    [f24Payments]
+  );
+  const showEmployeeData = employees.length > 0 || f24PaidThisYear > 0;
 
   // Prossima scadenza INPS fissa
   const nextDeadline = useMemo(() => {
@@ -176,7 +194,7 @@ export function Fiscale() {
       )}
 
       {/* KPI principali */}
-      <div className="grid grid-cols-4 gap-4 mb-6">
+      <div className={`grid ${showEmployeeData ? 'grid-cols-5' : 'grid-cols-4'} gap-4 mb-6`}>
         <KpiCard
           title="Fatturato Fiscale"
           value={formatCurrency(fiscal.total_revenue_cents)}
@@ -201,6 +219,14 @@ export function Fiscale() {
           icon={<Calculator className="w-5 h-5" />}
           subtitle={fiscal.total_balance_cents <= 0 ? 'Tutto coperto' : 'Residuo dovuto'}
         />
+        {showEmployeeData && (
+          <KpiCard
+            title="F24 dipendente"
+            value={formatCurrency(f24PaidThisYear)}
+            icon={<Users className="w-5 h-5" />}
+            subtitle={`${f24PaidCountThisYear} F24 pagati nel ${CURRENT_YEAR}`}
+          />
+        )}
       </div>
 
       {/* Dettaglio dovuto vs pagato per ogni voce */}
@@ -362,10 +388,17 @@ export function Fiscale() {
                 <span className="text-sm text-muted-foreground">- INPS totale</span>
                 <span className="text-sm font-medium text-destructive">-{formatCurrency(fiscal.inps_total_due_cents)}</span>
               </div>
+              {showEmployeeData && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-muted-foreground">- F24 dipendente</span>
+                  <span className="text-sm font-medium text-destructive">-{formatCurrency(f24PaidThisYear)}</span>
+                </div>
+              )}
               <div className="border-t border-border pt-3 flex justify-between">
                 <span className="text-sm font-bold">Utile netto stimato</span>
-                <span className="text-lg font-bold text-success">{formatCurrency(fiscal.net_profit_cents)}</span>
+                <span className="text-lg font-bold text-success">{formatCurrency(fiscal.net_profit_cents - f24PaidThisYear)}</span>
               </div>
+              <p className="text-xs text-muted-foreground">Stipendio netto incluso nelle spese operative (categoria Stipendio)</p>
             </div>
           </div>
 
@@ -385,6 +418,20 @@ export function Fiscale() {
           </div>
         </div>
       </div>
+
+      {/* Sezione Dipendente (contratto + F24) */}
+      <EmployeeSection
+        year={CURRENT_YEAR}
+        employees={employees}
+        f24Payments={f24Payments}
+        limitCents={config.employee_cost_limit_cents ?? FORFETTARIO_EMPLOYEE_COST_LIMIT_CENTS}
+        addEmployee={addEmployee}
+        updateEmployee={updateEmployee}
+        deleteEmployee={deleteEmployee}
+        addF24={addF24}
+        updateF24={updateF24}
+        deleteF24={deleteF24}
+      />
 
       {/* Sezione Pagamenti registrati */}
       <div className="bg-card rounded-xl border border-border overflow-hidden">

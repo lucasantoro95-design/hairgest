@@ -17,6 +17,34 @@ const DatabaseContext = createContext<DatabaseContextValue>({
   error: null,
 });
 
+// Init schema/seed/migrazioni UNA sola volta per processo. Senza questo, StrictMode (dev)
+// monta il provider due volte e lancia due init in parallelo: entrambe vedono una colonna
+// mancante e la seconda ALTER fallisce con "duplicate column name".
+let initPromise: Promise<Database> | null = null;
+
+function initDatabaseOnce(): Promise<Database> {
+  if (!initPromise) {
+    initPromise = (async () => {
+      await initSchema();
+
+      const seeded = await isDbSeeded();
+      if (!seeded) {
+        await seedDatabase();
+      } else {
+        // Backup di sicurezza prima di toccare lo schema/dati di un DB esistente
+        await preMigrationBackup();
+        await runMigrations();
+      }
+
+      return getDb();
+    })().catch((err) => {
+      initPromise = null; // permette un nuovo tentativo
+      throw err;
+    });
+  }
+  return initPromise;
+}
+
 export function DatabaseProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<Database | null>(null);
   const [loading, setLoading] = useState(true);
@@ -27,18 +55,7 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
 
     async function init() {
       try {
-        await initSchema();
-
-        const seeded = await isDbSeeded();
-        if (!seeded) {
-          await seedDatabase();
-        } else {
-          // Backup di sicurezza prima di toccare lo schema/dati di un DB esistente
-          await preMigrationBackup();
-          await runMigrations();
-        }
-
-        const database = await getDb();
+        const database = await initDatabaseOnce();
         if (!cancelled) {
           setDb(database);
           setLoading(false);

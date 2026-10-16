@@ -80,6 +80,8 @@ export interface FiscalConfig {
   inps_scaglione2_threshold_cents: number; // 5622400 = 56.224 EUR
   inps_rate_2: number; // 25 = 25% sopra il secondo scaglione
   inps_reduction_35: number; // 0 o 1 — riduzione 35% per forfettari
+  // v1.0.9+ — limite spese lavoro dipendente (L. 190/2014 art. 1 c. 54 lett. b)
+  employee_cost_limit_cents: number; // 2000000 = 20.000 EUR
   updated_at: string;
 }
 
@@ -97,6 +99,43 @@ export interface TaxPayment {
   type: TaxPaymentType;
   amount_cents: number;
   payment_date: string; // YYYY-MM-DD
+  notes: string;
+  created_at: string;
+}
+
+/** Contratto dipendente (v1.0.9+) */
+export interface Employee {
+  id: number;
+  business_id: number;
+  name: string;
+  ccnl: string;
+  qualifica: string;
+  livello: string;
+  weekly_hours: number;
+  hire_date: string; // YYYY-MM-DD
+  end_date: string | null; // YYYY-MM-DD o NULL se in corso
+  monthly_gross_cents: number;
+  mensilita: number;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** F24 versato per un dipendente (contributi + ritenute), v1.0.9+ */
+export interface EmployeeF24Payment {
+  id: number;
+  business_id: number;
+  employee_id: number;
+  payment_date: string; // YYYY-MM-DD
+  competence_year: number;
+  competence_month: number; // 1-12
+  amount_cents: number;
+  // Ripartizione per voce: tutti NULL = nessuna ripartizione
+  inps_cents: number | null;
+  irpef_cents: number | null;
+  addizionali_cents: number | null;
+  inail_cents: number | null;
+  altro_cents: number | null;
   notes: string;
   created_at: string;
 }

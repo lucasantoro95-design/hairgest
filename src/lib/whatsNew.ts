@@ -8,6 +8,8 @@ import {
   Filter,
   AlertTriangle,
   ShieldCheck,
+  Users,
+  Gauge,
 } from 'lucide-react';
 
 export interface WhatsNewStep {
@@ -31,6 +33,55 @@ export interface WhatsNewContent {
  * (vedi WhatsNew.tsx) la prima volta che l'utente avvia dopo l'aggiornamento.
  */
 export const WHATS_NEW: Record<string, WhatsNewContent> = {
+  '1.0.9': {
+    version: '1.0.9',
+    steps: [
+      {
+        icon: AlertTriangle,
+        accent: 'amber',
+        title: 'Da fare: inserisci il contratto della dipendente',
+        description:
+          "Nella pagina Fiscale c'e' la nuova sezione Dipendente. Per avere i conti giusti inserisci il contratto e tutti gli F24 della dipendente versati da gennaio 2026 a oggi.",
+        bullets: [
+          'Vai in Fiscale e scorri fino alla sezione "Dipendente"',
+          'Premi "Aggiungi contratto dipendente": CCNL Acconciatura ed Estetica, Aiuto parrucchiera, 20 ore, assunzione gennaio 2026, retribuzione lorda mensile',
+          'Registra ogni F24 della dipendente da gennaio 2026: data di pagamento, mese di competenza e importo',
+          'Lo stipendio netto continua a registrarlo in Spese, categoria "Stipendio"',
+        ],
+      },
+      {
+        icon: Users,
+        accent: 'blue',
+        title: 'Nuova sezione Dipendente',
+        description:
+          "Tieni sotto controllo il contratto e gli F24 della dipendente direttamente nel Fiscale.",
+        bullets: [
+          'Griglia dei mesi: vedi subito quali F24 mancano (scadenza il 16 del mese successivo)',
+          'Ripartizione facoltativa per voce: INPS, IRPEF, addizionali, INAIL, altro',
+          'Nuovo riquadro "F24 dipendente" e utile netto stimato che tiene conto degli F24 versati',
+        ],
+      },
+      {
+        icon: Gauge,
+        accent: 'purple',
+        title: 'Limite forfettario per il personale',
+        description:
+          "Nel forfettario le spese per lavoro dipendente non possono superare 20.000 euro lordi l'anno. L'app stima il costo dal contratto e ti avvisa quando ti avvicini al limite.",
+        bullets: [
+          'Avviso giallo oltre l\'80%, avviso rosso oltre il 100%',
+          'Il limite si puo\' modificare in Impostazioni > Configurazione Fiscale',
+          'Il calcolo e\' una stima: il perimetro esatto va confermato con il commercialista',
+        ],
+      },
+      {
+        icon: ShieldCheck,
+        accent: 'green',
+        title: 'I tuoi dati sono al sicuro',
+        description:
+          "Incassi, spese, pagamenti tasse e impostazioni restano esattamente come prima. Il calcolo di imposta sostitutiva e INPS non cambia. All'avvio l'app crea automaticamente una copia di sicurezza dell'archivio.",
+      },
+    ],
+  },
   '1.0.8': {
     version: '1.0.8',
     steps: [

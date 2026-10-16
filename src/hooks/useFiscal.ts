@@ -55,6 +55,7 @@ export function useFiscal(businessId: number): UseFiscalReturn {
     if (data.inps_scaglione2_threshold_cents !== undefined) { fields.push('inps_scaglione2_threshold_cents = ?'); values.push(data.inps_scaglione2_threshold_cents); }
     if (data.inps_rate_2 !== undefined) { fields.push('inps_rate_2 = ?'); values.push(data.inps_rate_2); }
     if (data.inps_reduction_35 !== undefined) { fields.push('inps_reduction_35 = ?'); values.push(data.inps_reduction_35); }
+    if (data.employee_cost_limit_cents !== undefined) { fields.push('employee_cost_limit_cents = ?'); values.push(data.employee_cost_limit_cents); }
 
     if (fields.length === 0) return;
 
