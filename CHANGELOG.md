@@ -4,6 +4,27 @@ Tutte le modifiche significative a HairGest sono documentate in questo file.
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/),
 versioning semantico [SemVer](https://semver.org/lang/it/).
 
+## [1.0.10] - 2026-11-29
+
+### Aggiunto
+- **Nuova pagina "Il mio portafoglio"**: KPI del negozio calcolati su
+  incassi totali (NEGOZIO + PREVENTIVI): media giornaliera, oraria,
+  settimanale e mensile, spese medie giornaliere, pareggio orario, utile
+  medio, margine, mese migliore/peggiore, confronto con l'anno precedente,
+  incidenza preventivi.
+- Interruttore **Lordo / Netto spese** per tutta la pagina e uno dedicato
+  sul grafico: netto = incassi - tutte le spese del mese.
+- Giorni di apertura (default martedi'-sabato) e orario continuato
+  (default 9:00-19:00) configurabili; festivita' nazionali escluse in
+  automatico; correzione manuale dei giorni per mese (ferie, chiusure).
+- Nuova icona dell'app (forbici, sfondo trasparente).
+
+### Note
+- Nessuna modifica a schema DB o migrazioni. Orari, giorni e correzioni
+  sono salvati in `localStorage` (non inclusi nel backup del DB).
+- Le medie usano gli incassi totali inclusi i PREVENTIVI: non sono valori
+  fiscali. Il modulo fiscale e' invariato.
+
 ## [1.0.9] - 2026-10-16
 
 ### Aggiunto

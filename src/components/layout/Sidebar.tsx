@@ -10,6 +10,7 @@ import {
   TrendingUp,
   Settings,
   Scissors,
+  Wallet,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getVersion } from '@tauri-apps/api/app';
@@ -22,6 +23,7 @@ const navItems = [
   { to: '/negozio', label: 'Panoramica Negozio', icon: Store },
   { to: '/fiscale', label: 'Fiscale', icon: Calculator },
   { to: '/proiezioni', label: 'Proiezioni', icon: TrendingUp },
+  { to: '/portafoglio', label: 'Il mio portafoglio', icon: Wallet },
   { to: '/impostazioni', label: 'Impostazioni', icon: Settings },
 ];
 

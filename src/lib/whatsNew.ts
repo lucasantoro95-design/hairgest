@@ -10,6 +10,9 @@ import {
   ShieldCheck,
   Users,
   Gauge,
+  Wallet,
+  CalendarDays,
+  Scissors,
 } from 'lucide-react';
 
 export interface WhatsNewStep {
@@ -33,6 +36,51 @@ export interface WhatsNewContent {
  * (vedi WhatsNew.tsx) la prima volta che l'utente avvia dopo l'aggiornamento.
  */
 export const WHATS_NEW: Record<string, WhatsNewContent> = {
+  '1.0.10': {
+    version: '1.0.10',
+    steps: [
+      {
+        icon: CalendarDays,
+        accent: 'amber',
+        title: 'Da fare: controlla i giorni di apertura',
+        description:
+          "Le nuove medie giornaliere e orarie si basano sui giorni in cui il negozio e' aperto. Controlla che siano giusti, ci vogliono pochi secondi.",
+        bullets: [
+          'Apri "Il mio portafoglio" dal menu a sinistra',
+          'In alto seleziona i giorni di apertura (di base: da martedi\' a sabato) e l\'orario (di base: 9:00 - 19:00)',
+          'Le festivita\' nazionali sono gia\' escluse in automatico',
+          'Per ferie o chiusure correggi i giorni del mese nella tabella in fondo alla pagina',
+        ],
+      },
+      {
+        icon: Wallet,
+        accent: 'blue',
+        title: 'Nuova sezione: Il mio portafoglio',
+        description:
+          "Quanto incassi in media ogni giorno, ogni ora, ogni settimana e ogni mese, sommando negozio e preventivi.",
+        bullets: [
+          'Interruttore "Lordo / Netto spese": vedi gli incassi oppure il guadagno dopo le spese del mese',
+          'Pareggio orario: quanto devi incassare ogni ora per coprire le spese',
+          'Mese migliore e peggiore e confronto con l\'anno precedente',
+          'Grafico mese per mese, con un suo interruttore lordo/netto',
+        ],
+      },
+      {
+        icon: Scissors,
+        accent: 'purple',
+        title: 'Nuova icona',
+        description:
+          "HairGest ha una nuova icona con le forbici, piu' nitida. Se nel Dock vedi ancora quella vecchia, chiudi e riapri l'app.",
+      },
+      {
+        icon: ShieldCheck,
+        accent: 'green',
+        title: 'I tuoi dati sono al sicuro',
+        description:
+          "Incassi, spese, pagamenti e impostazioni restano esattamente come prima. Il calcolo di tasse e INPS non cambia. All'avvio l'app crea automaticamente una copia di sicurezza dell'archivio.",
+      },
+    ],
+  },
   '1.0.9': {
     version: '1.0.9',
     steps: [

@@ -8,6 +8,7 @@ import { Mensile } from '@/pages/Mensile';
 import { Negozio } from '@/pages/Negozio';
 import { Fiscale } from '@/pages/Fiscale';
 import { Proiezioni } from '@/pages/Proiezioni';
+import { Statistiche } from '@/pages/Statistiche';
 import { Impostazioni } from '@/pages/Impostazioni';
 import { UpdateChecker } from '@/components/shared/UpdateChecker';
 import { WhatsNew } from '@/components/shared/WhatsNew';
@@ -52,6 +53,7 @@ function AppContent() {
           <Route path="/negozio" element={<Negozio />} />
           <Route path="/fiscale" element={<Fiscale />} />
           <Route path="/proiezioni" element={<Proiezioni />} />
+          <Route path="/portafoglio" element={<Statistiche />} />
           <Route path="/impostazioni" element={<Impostazioni />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Route>
